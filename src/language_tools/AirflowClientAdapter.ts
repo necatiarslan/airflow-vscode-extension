@@ -1,5 +1,6 @@
 import { Session } from '../common/Session';
 import * as MessageHub from '../common/MessageHub';
+import { runDateOf, isDagActive } from '../common/AirflowCompat';
 
 export interface IDagRunResult {
     dag_id: string;
@@ -88,8 +89,8 @@ export class AirflowClientAdapter {
             dag_id: apiResponse.dag_id || dagId,
             dag_run_id: apiResponse.dag_run_id || apiResponse.run_id || '',
             state: apiResponse.state || 'queued',
-            execution_date: apiResponse.execution_date || apiResponse.logical_date || new Date().toISOString(),
-            logical_date: apiResponse.logical_date || apiResponse.execution_date || new Date().toISOString(),
+            execution_date: runDateOf(apiResponse),
+            logical_date: runDateOf(apiResponse),
             start_date: apiResponse.start_date,
             end_date: apiResponse.end_date,
             conf: apiResponse.conf
@@ -109,7 +110,7 @@ export class AirflowClientAdapter {
         try {
             // If dagIdFilter is specified, query only that DAG
             if (dagIdFilter) {
-                const result = await Session.Current.Api!.getDagRunHistory(dagIdFilter);
+                const result = await Session.Current.Api!.getDagRunHistory(dagIdFilter, undefined, 100);
                 if (result.isSuccessful && result.result?.dag_runs) {
                     failedRuns.push(...this.filterFailedRuns(result.result.dag_runs, timeRangeHours));
                 }
@@ -128,7 +129,7 @@ export class AirflowClientAdapter {
                     const runPromises = dagsToCheck.map(async (dag: any) => {
                         try {
                             const dagId = dag.dag_id;
-                            const runResult = await Session.Current.Api!.getDagRunHistory(dagId);
+                            const runResult = await Session.Current.Api!.getDagRunHistory(dagId, undefined, 100);
                             if (runResult.isSuccessful && runResult.result?.dag_runs) {
                                 return this.filterFailedRuns(runResult.result.dag_runs, timeRangeHours);
                             }
@@ -173,7 +174,7 @@ export class AirflowClientAdapter {
                 .map((dag: any) => ({
                     dag_id: dag.dag_id,
                     is_paused: dag.is_paused,
-                    is_active: dag.is_active !== undefined ? dag.is_active : !dag.is_paused,
+                    is_active: isDagActive(dag),
                     description: dag.description,
                     owners: dag.owners,
                     tags: dag.tags
@@ -213,7 +214,7 @@ export class AirflowClientAdapter {
                         runningDags.push({
                             dag_id: dag.dag_id,
                             is_paused: dag.is_paused,
-                            is_active: dag.is_active !== undefined ? dag.is_active : !dag.is_paused,
+                            is_active: isDagActive(dag),
                             description: dag.description,
                             owners: dag.owners,
                             tags: dag.tags,
@@ -270,8 +271,8 @@ export class AirflowClientAdapter {
                 dag_id: apiResponse.dag_id || dagId,
                 dag_run_id: apiResponse.dag_run_id || apiResponse.run_id || '',
                 state: apiResponse.state || 'unknown',
-                execution_date: apiResponse.execution_date || apiResponse.logical_date || new Date().toISOString(),
-                logical_date: apiResponse.logical_date || apiResponse.execution_date || new Date().toISOString(),
+                execution_date: runDateOf(apiResponse),
+                logical_date: runDateOf(apiResponse),
                 start_date: apiResponse.start_date,
                 end_date: apiResponse.end_date,
                 conf: apiResponse.conf
@@ -352,15 +353,15 @@ export class AirflowClientAdapter {
                 }
 
                 // Filter by time range
-                const runDate = new Date(run.execution_date || run.logical_date || run.start_date);
+                const runDate = new Date(run.start_date || runDateOf(run));
                 return runDate >= cutoffTime;
             })
             .map((run: any) => ({
                 dag_id: run.dag_id,
                 dag_run_id: run.dag_run_id || run.run_id,
                 state: run.state,
-                execution_date: run.execution_date || run.logical_date,
-                logical_date: run.logical_date || run.execution_date,
+                execution_date: runDateOf(run),
+                logical_date: runDateOf(run),
                 start_date: run.start_date,
                 end_date: run.end_date,
                 error_message: this.extractErrorMessage(run)

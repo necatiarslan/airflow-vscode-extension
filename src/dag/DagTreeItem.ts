@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { AirflowDag } from '../common/Types';
 import { DagTreeView } from './DagTreeView';
+import { isDagActive } from '../common/AirflowCompat';
 
 export class DagTreeItem extends vscode.TreeItem {
     public IsPaused: boolean;
@@ -19,7 +20,7 @@ export class DagTreeItem extends vscode.TreeItem {
         super(apiResponse.dag_id);
         this.ApiResponse = apiResponse;
         this.DagId = apiResponse.dag_id;
-        this.IsActive = apiResponse.is_active;
+        this.IsActive = isDagActive(apiResponse);
         this.IsPaused = apiResponse.is_paused;
         this.Owners = apiResponse.owners;
         this.Tags = apiResponse.tags;

@@ -66,7 +66,7 @@ export class ConnectionsView {
         let tableRows = '';
         const connections: any[] = (this.connectionsJson?.connections) ?? [];
         for (const conn of connections) {
-            const connId = this._escapeHtml(conn.conn_id || '');
+            const connId = this._escapeHtml(conn.connection_id || '');
             const connType = this._escapeHtml(conn.conn_type || '');
             const host = this._escapeHtml(conn.host || '');
             const port = this._escapeHtml(String(conn.port || ''));
@@ -245,7 +245,7 @@ export class ConnectionsView {
     }
 
     /** Interactive multi-step input to collect all connection fields. */
-    private async _promptConnectionFields(defaults?: { connId?: string; connType?: string; host?: string; port?: string; schema?: string; login?: string; description?: string }): Promise<{ conn_id: string; conn_type: string; host?: string; port?: number; schema?: string; login?: string; password?: string; description?: string } | undefined> {
+    private async _promptConnectionFields(defaults?: { connId?: string; connType?: string; host?: string; port?: string; schema?: string; login?: string; description?: string }): Promise<{ connection_id: string; conn_type: string; host?: string; port?: number; schema?: string; login?: string; password?: string; description?: string } | undefined> {
         const connId = await vscode.window.showInputBox({
             title: 'Connection ID',
             prompt: 'Unique identifier for this connection',
@@ -253,6 +253,10 @@ export class ConnectionsView {
             placeHolder: 'my_postgres_conn',
         });
         if (connId === undefined) { return undefined; }
+        if (!connId.trim()) {
+            ui.showWarningMessage('Connection ID is required.');
+            return undefined;
+        }
 
         const connType = await vscode.window.showQuickPick(CONN_TYPES, {
             title: 'Connection Type',
@@ -279,7 +283,7 @@ export class ConnectionsView {
         const description = await vscode.window.showInputBox({ title: 'Description (optional)', value: defaults?.description ?? '' });
         if (description === undefined) { return undefined; }
 
-        return { conn_id: connId, conn_type: connType, host: host || undefined, port, schema: schema || undefined, login: login || undefined, password: password || undefined, description: description || undefined };
+        return { connection_id: connId.trim(), conn_type: connType, host: host || undefined, port, schema: schema || undefined, login: login || undefined, password: password || undefined, description: description || undefined };
     }
 
     private _setWebviewMessageListener(webview: vscode.Webview) {
@@ -296,9 +300,9 @@ export class ConnectionsView {
                     case 'create-connection': {
                         const fields = await this._promptConnectionFields();
                         if (!fields) { return; }
-                        const result = await Session.Current.Api!.createConnection(fields as any);
+                        const result = await Session.Current.Api!.createConnection(fields);
                         if (result.isSuccessful) {
-                            ui.showInfoMessage(`Connection "${fields.conn_id}" created.`);
+                            ui.showInfoMessage(`Connection "${fields.connection_id}" created.`);
                             await this.loadData();
                         }
                         return;
@@ -308,7 +312,7 @@ export class ConnectionsView {
                         const { connId, connType, host, port, schema, login } = message;
                         const fields = await this._promptConnectionFields({ connId, connType, host, port, schema, login });
                         if (!fields) { return; }
-                        const result = await Session.Current.Api!.updateConnection(connId, fields as any);
+                        const result = await Session.Current.Api!.updateConnection(connId, fields);
                         if (result.isSuccessful) {
                             ui.showInfoMessage(`Connection "${connId}" updated.`);
                             await this.loadData();
@@ -340,7 +344,7 @@ export class ConnectionsView {
                         });
                         if (password === undefined) { return; }
 
-                        const body: any = { conn_id: connId, conn_type: connType };
+                        const body: any = { connection_id: connId, conn_type: connType };
                         if (host) { body.host = host; }
                         if (port) { body.port = parseInt(port, 10); }
                         if (schema) { body.schema = schema; }

@@ -6,6 +6,7 @@
  */
 
 import * as vscode from 'vscode';
+import { runDateOf } from '../common/AirflowCompat';
 import { AirflowClientAdapter } from './AirflowClientAdapter';
 import * as ui from '../common/UI';
 import { AIHandler } from './AIHandler';
@@ -71,7 +72,7 @@ export class GetDagRunsTool implements vscode.LanguageModelTool<IGetDagRunsParam
             if (date) {
                 const targetDate = new Date(date);
                 runs = runs.filter((run: any) => {
-                    const runDate = new Date(run.execution_date || run.logical_date);
+                    const runDate = new Date(runDateOf(run));
                     return  ui.toISODateString(runDate) === ui.toISODateString(targetDate);
                 });
 
@@ -94,7 +95,7 @@ export class GetDagRunsTool implements vscode.LanguageModelTool<IGetDagRunsParam
 
             // Add individual run details
             runs.forEach((run: any, index: number) => {
-                const startTime = run.start_date || run.execution_date || 'N/A';
+                const startTime = run.start_date || runDateOf(run) || 'N/A';
                 const endTime = run.end_date || 'N/A';
                 let duration = 'N/A';
                 
@@ -118,7 +119,7 @@ export class GetDagRunsTool implements vscode.LanguageModelTool<IGetDagRunsParam
                     summaryMessage += `- **End Time:** ${endTime}\n`;
                 }
                 summaryMessage += `- **Duration:** ${duration}\n`;
-                summaryMessage += `- **Execution Date:** ${run.execution_date || run.logical_date}\n`;
+                summaryMessage += `- **Execution Date:** ${runDateOf(run)}\n`;
                 summaryMessage += `\n`;
             });
 

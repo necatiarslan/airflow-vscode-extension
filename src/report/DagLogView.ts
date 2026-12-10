@@ -93,7 +93,7 @@ export class DagLogView {
             if (this.taskId && t.task_id === this.taskId && this.tryNumber !== undefined) {
                 tryNum = this.tryNumber;
             }
-            return this.fetchLogForTask(t.task_id, tryNum);
+            return this.fetchLogForTask(t.task_id, tryNum, t.map_index);
         }));
 
         await this.renderHtml();
@@ -117,12 +117,17 @@ export class DagLogView {
         });
     }
 
-    private async fetchLogForTask(taskId: string, tryNum?: number) {
+    /** Mapped tasks share a task_id, so logs are keyed by task_id and map_index. */
+    private _logKey(taskId: string, mapIndex?: number): string {
+        return mapIndex !== undefined && mapIndex >= 0 ? `${taskId}[${mapIndex}]` : taskId;
+    }
+
+    private async fetchLogForTask(taskId: string, tryNum?: number, mapIndex?: number) {
         if (!this.dagRunId) { return; }
         
         let targetTryNumber = tryNum;
         if (targetTryNumber === undefined) {
-             const task = this.taskInstancesJson.task_instances.find((t: any) => t.task_id === taskId);
+             const task = this.taskInstancesJson.task_instances.find((t: any) => t.task_id === taskId && (mapIndex === undefined || t.map_index === mapIndex));
              if (task) {
                  targetTryNumber = task.try_number;
              } else {
@@ -130,11 +135,18 @@ export class DagLogView {
              }
         }
         
-        if (this.logs.has(taskId)) { return; }
+        const key = this._logKey(taskId, mapIndex);
+        if (this.logs.has(key)) { return; }
 
-        const result = await Session.Current.Api?.getTaskInstanceLog(this.dagId, this.dagRunId, taskId, targetTryNumber!);
-        if (result?.isSuccessful) {
-            this.logs.set(taskId, result.result);
+        if (!targetTryNumber || targetTryNumber < 1) {
+            this.logs.set(key, { content: [], detail: 'Task has not run yet, so there is no log.' });
+            return;
+        }
+
+        const result = await Session.Current.Api?.getTaskInstanceLog(this.dagId, this.dagRunId, taskId, targetTryNumber, mapIndex);
+        // On an HTTP error result.result still carries `detail`, which is shown in place of the log.
+        if (result?.result) {
+            this.logs.set(key, result.result);
         }
     }
 
@@ -177,7 +189,8 @@ export class DagLogView {
         const status = dagRun.state || 'N/A';
 
         const taskSections = tasks.map(t => {
-            const logData = this.logs.get(t.task_id);
+            const logKey = this._logKey(t.task_id, t.map_index);
+            const logData = this.logs.get(logKey);
             let contentHtml = '';
 
             const isSuccess = t.state === 'success';
@@ -192,16 +205,18 @@ export class DagLogView {
             }
 
             if (logData) {
-                if (logData.content && Array.isArray(logData.content)) {
+                if (logData.detail && (!logData.content || logData.content.length === 0)) {
+                     contentHtml = `<div class="log-error">${this._escapeHtml(String(logData.detail))}</div>`;
+                } else if (logData.content && Array.isArray(logData.content)) {
                     contentHtml = logData.content.map((entry: any) => {
-                         const ts = entry.timestamp ? `[${entry.timestamp}]` : '';
-                         const lvl = entry.level ? `[${entry.level}]` : '';
-                         const logger = entry.logger ? `[${entry.logger}]` : '';
+                         const ts = entry.timestamp ? `[${this._escapeHtml(String(entry.timestamp))}]` : '';
+                         const lvl = entry.level ? `[${this._escapeHtml(String(entry.level))}]` : '';
+                         const logger = entry.logger ? `[${this._escapeHtml(String(entry.logger))}]` : '';
                          const evt = entry.event || '';
                          let extra = '';
                          // Error detail
                          if (entry.error_detail) {
-                             extra = `<pre class="error-detail">${JSON.stringify(entry.error_detail, null, 2)}</pre>`;
+                             extra = `<pre class="error-detail">${this._escapeHtml(JSON.stringify(entry.error_detail, null, 2))}</pre>`;
                          }
                          
                          let lineClass = 'log-line';
@@ -224,14 +239,14 @@ export class DagLogView {
                 <div class="task-header">
                     <div class="header-left">
                         <span class="status-indicator"></span>
-                        <span class="task-title">${this._escapeHtml(t.task_id)}</span>
+                        <span class="task-title">${this._escapeHtml(logKey)}</span>
                         <span class="status-pill">${this._escapeHtml(t.state)}</span>
                     </div>
                     <div class="header-right">
                         <span class="task-try">Try: ${displayTry}</span>
                     </div>
                 </div>
-                <div class="log-container" id="log-${t.task_id}">
+                <div class="log-container" id="log-${this._escapeHtml(logKey)}">
                     ${contentHtml}
                 </div>
             </div>`;

@@ -41,7 +41,7 @@
       {
         "name": "trigger_dag_run",
         "displayName": "Trigger DAG Run",
-        "modelDescription": "Triggers a specific Apache Airflow DAG run via the REST API. Use this tool when the user wants to execute or start a DAG workflow. Required inputs: dag_id (string) - the unique identifier of the DAG to trigger, config_json (string) - a JSON string containing the DAG run configuration parameters (e.g., {\"param1\": \"value1\"}). This is a state-changing operation that requires user confirmation.",
+        "modelDescription": "Triggers a specific Apache Airflow DAG run via the REST API. Use this tool when the user wants to execute or start a DAG workflow. Inputs: dagId (string, required) - the unique identifier of the DAG to trigger; configJson (string, optional) - a JSON object string with the DAG run configuration (e.g., {\"param1\": \"value1\"}) or an absolute path to a JSON file; date (string, optional) - the logical date as YYYY-MM-DD or an ISO 8601 datetime. This is a state-changing operation that requires user confirmation.",
         "icon": "$(run)",
         "tags": [
           "airflow",
@@ -63,7 +63,7 @@
             },
             "date": {
               "type": "string",
-              "description": "The logical date (execution date) for the DAG run in ISO 8601 format (e.g., '2023-12-01T10:00:00Z'). Optional."
+              "description": "Optional logical date for the DAG run: YYYY-MM-DD (midnight UTC) or an ISO 8601 datetime (e.g., '2023-12-01T10:00:00Z'). Defaults to now."
             }
           },
           "required": [

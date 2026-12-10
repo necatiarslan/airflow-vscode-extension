@@ -6,6 +6,7 @@
  */
 
 import * as vscode from 'vscode';
+import { runDateOf } from '../common/AirflowCompat';
 import { AirflowClientAdapter } from './AirflowClientAdapter';
 import * as ui from '../common/UI';
 import { AIHandler } from './AIHandler';
@@ -81,7 +82,7 @@ export class GetDagHistoryTool implements vscode.LanguageModelTool<IGetDagHistor
             summaryMessage += `|---|-----------|--------|----------|------|\n`;
 
             runs.forEach((run: any, index: number) => {
-                const runDate = run.execution_date || run.logical_date || 'N/A';
+                const runDate = runDateOf(run) || 'N/A';
                 const status = this.getStatusEmoji(run.state) + ' ' + (run.state || 'unknown');
                 
                 let duration = 'N/A';
@@ -110,8 +111,8 @@ export class GetDagHistoryTool implements vscode.LanguageModelTool<IGetDagHistor
             runs.forEach((run: any, index: number) => {
                 summaryMessage += `#### ${index + 1}. Run ID: ${run.dag_run_id || run.run_id}\n\n`;
                 summaryMessage += `- **Status:** ${this.getStatusEmoji(run.state)} ${run.state || 'unknown'}\n`;
-                summaryMessage += `- **Execution Date:** ${run.execution_date || run.logical_date}\n`;
-                summaryMessage += `- **Logical Date:** ${run.logical_date || run.execution_date}\n`;
+                summaryMessage += `- **Execution Date:** ${runDateOf(run)}\n`;
+                summaryMessage += `- **Logical Date:** ${runDateOf(run)}\n`;
                 
                 if (run.start_date) {
                     summaryMessage += `- **Start Date:** ${run.start_date}\n`;

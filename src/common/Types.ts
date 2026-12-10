@@ -1,7 +1,8 @@
 export interface AirflowDag {
     dag_id: string;
     is_paused: boolean;
-    is_active: boolean;
+    is_active?: boolean; // v1 only
+    is_stale?: boolean;  // v2: inverse of is_active
     fileloc: string;
     file_token: string;
     owners: string[];
@@ -17,12 +18,13 @@ export interface AirflowDag {
 export interface AirflowDagRun {
     dag_id: string;
     dag_run_id: string;
-    execution_date: string;
+    execution_date?: string; // v1 only
     start_date: string;
     end_date: string | null;
     state: 'queued' | 'running' | 'success' | 'failed' | 'other'; // Add other states as needed
     conf: Record<string, any>;
-    logical_date?: string; // v2
+    logical_date?: string | null; // v2 name for execution_date; null for some manual runs
+    run_after?: string; // v2
 }
 
 export interface AirflowTaskInstance {

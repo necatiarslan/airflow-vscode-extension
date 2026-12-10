@@ -13,6 +13,7 @@
 import * as vscode from 'vscode';
 import { AirflowClientAdapter } from './AirflowClientAdapter';
 import { AIHandler } from './AIHandler';
+import { runDateOf } from '../common/AirflowCompat';
 /**
  * Input parameters for analyzing a specific DAG run
  */
@@ -118,8 +119,8 @@ export class GetDagRunDetailTool implements vscode.LanguageModelTool<IGetDagRunD
                 dag_id: dagId,
                 dag_run_id: dagRunId,
                 state: this.deriveDagRunState(taskInstances),
-                execution_date: taskInstances[0]?.execution_date || 'N/A',
-                logical_date: taskInstances[0]?.execution_date || 'N/A',
+                execution_date: runDateOf(taskInstances[0]) || 'N/A',
+                logical_date: runDateOf(taskInstances[0]) || 'N/A',
                 start_date: this.getEarliestStartDate(taskInstances),
                 end_date: this.getLatestEndDate(taskInstances)
             };
