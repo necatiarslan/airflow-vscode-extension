@@ -1,240 +1,207 @@
-# Airflow REST API v2 — Gap Analysis & Use Case Recommendations
+# Airflow REST API — Gap Analysis & Feature Recommendations
 
-## Current Implementation Summary
-
-[Api.ts](file:///Users/necatiarslan/github/airflow-vscode-extension/src/common/Api.ts) implements **20 methods** covering basic DAG operations:
-
-| Method | API Endpoint | HTTP | Category |
-|--------|-------------|------|----------|
-| `checkConnection` | `/dags?limit=1` | GET | DAG |
-| `getDagList` | `/dags` | GET | DAG |
-| `triggerDag` | `/dags/{id}/dagRuns` | POST | DAG Run |
-| `getDagRun` | `/dags/{id}/dagRuns/{runId}` | GET | DAG Run |
-| `getLastDagRun` | (composite) | — | DAG Run |
-| `getDagRunHistory` | `/dags/{id}/dagRuns` | GET | DAG Run |
-| `pauseDag` | `/dags/{id}` | PATCH | DAG |
-| `getSourceCode` | `/dagSources/{id}` | GET | DAG Source |
-| `getImportErrors` | `/importErrors` | GET | Import Error |
-| `getTaskInstanceLog` | `.../logs/{try}` | GET | Task Instance |
-| `getTaskInstanceLogText` | (composite) | — | Task Instance |
-| `getLastDagRunLogText` | (composite) | — | Task Instance |
-| `getDagRunLogText` | (composite) | — | Task Instance |
-| `getDagInfo` | `/dags/{id}` | GET | DAG |
-| `getDagTasks` | `/dags/{id}/tasks` | GET | Task |
-| `getTaskInstances` | `.../taskInstances` | GET | Task Instance |
-| `cancelDagRun` | `.../dagRuns/{runId}` | PATCH | DAG Run |
-| `getTaskXComs` | `.../xcomEntries` | GET | XCom |
-| `updateDagRunNote` | `.../dagRuns/{runId}` | PATCH | DAG Run |
-| `getConnections` | `/connections` | GET | Connection |
-| `getVariables` | `/variables` | GET | Variable |
-| `getProviders` | `/providers` | GET | Provider |
-| `getConfig` | `/config` | GET | Config |
-| `getPlugins` | `/plugins` | GET | Plugin |
-| `getHealth` | `/monitor/health` | GET | Monitor |
+- **Updated:** 2026-12-09, after commit `f1fcff7`
+- **Reference:** Airflow **3.4.0** REST API v2 (the "stable" docs). The spec is `airflow-core/src/airflow/api_fastapi/core_api/openapi/v2-rest-api-generated.yaml` at tag `3.4.0`, with 134 public operations under `/api/v2`, plus `POST /auth/token`.
+- **Related:** [EXTENSION_REVIEW.md](EXTENSION_REVIEW.md) covers code quality, security, and correctness of the calls the extension already makes.
 
 ---
 
-## API Spec Coverage Map
+## 1. Current implementation
 
-The v2 spec defines **107+ operations** across **15 resource categories**. Here's what's implemented vs. missing:
+[src/common/Api.ts](src/common/Api.ts) has 35 public methods. Together they call **27 distinct API operations**, about 20% of the 3.4.0 spec. All 27 exist unchanged in 3.4.0.
 
-```mermaid
-pie title API Coverage by Category
-    "Implemented" : 20
-    "Not Implemented" : 87
-```
+Since commit `f1fcff7`:
+- every list call fetches all pages
+- every path segment is URL-encoded
+- the JWT is refreshed after a 401
+- v1/v2 field differences are handled in [src/common/AirflowCompat.ts](src/common/AirflowCompat.ts)
 
-| Category | Spec Endpoints | Implemented | Missing |
-|----------|---------------|-------------|---------|
-| **DAG** | 8 (get, list, patch, delete, details, favorite, unfavorite, patch-batch) | 3 (list, get, patch/pause) | 5 |
-| **DAG Run** | 7 (get, list, trigger, patch, delete, clear, wait, batch-list) | 5 (get, list, trigger, patch×2) | 3 |
-| **Task Instance** | 15+ (get, list, patch, delete, mapped, tries, dependencies, dry-run, batch, bulk) | 2 (list, logs) | 13+ |
-| **Connection** | 7 (get, list, create, patch, delete, test, bulk, defaults) | 1 (list) | 6 |
-| **Variable** | 6 (get, list, create, patch, delete, bulk) | 1 (list) | 5 |
-| **Pool** | 7 (get, list, create, patch, delete, bulk) | 0 | 7 |
-| **Asset** | 10+ (get, list, aliases, events, materialize, queued) | 0 | 10+ |
-| **Backfill** | 6 (list, create, get, pause, unpause, cancel, dry-run) | 0 | 6 |
-| **XCom** | 5 (get, list, create, update, delete) | 1 (list) | 4 |
-| **Event Log** | 2 (get, list) | 0 | 2 |
-| **DAG Source** | 1 | 1 | 0 ✅ |
-| **Import Error** | 2 (get, list) | 1 (list) | 1 |
-| **Provider** | 1 | 1 | 0 ✅ |
-| **Plugin** | 2 (list, import-errors) | 1 (list) | 1 |
-| **Config** | 2 (get-all, get-value) | 1 (get-all) | 1 |
-| **DAG Stats** | 1 | 0 | 1 |
-| **DAG Warning** | 1 | 0 | 1 |
-| **DAG Tags** | 1 | 0 | 1 |
-| **DAG Versions** | 2 | 0 | 2 |
-| **Monitor** | 2 (health, version) | 1 (health) | 1 |
-| **HITL** | 4 | 0 | 4 |
-| **Extra Links** | 1 | 0 | 1 |
+| Area | Methods | Operations (v2 paths) |
+|------|---------|-----------------------|
+| Auth | `getJwtToken` (private) | `POST /auth/token` |
+| DAG | `checkConnection`, `getDagList`, `getDagInfo`, `pauseDag` | `GET /dags`, `GET /dags/{dag_id}`, `PATCH /dags/{dag_id}` |
+| Task | `getDagTasks` | `GET /dags/{dag_id}/tasks` |
+| DAG source | `getSourceCode` | `GET /dagSources/{dag_id}` |
+| DAG run | `triggerDag`, `getDagRun`, `getLastDagRun`, `getDagRunHistory`, `cancelDagRun`, `updateDagRunNote`, `clearDagRun` | `POST`/`GET /dags/{dag_id}/dagRuns`, `GET`/`PATCH …/dagRuns/{dag_run_id}`, `POST …/clear` |
+| Task instance | `getTaskInstances`, `getTaskInstanceLog`, plus the text helpers `getTaskInstanceLogText`, `getDagRunLogText`, `getLastDagRunLogText` | `GET …/taskInstances`, `GET …/taskInstances/{task_id}/logs/{try_number}` |
+| XCom | `getTaskXComs` | `GET …/xcomEntries` |
+| Import error | `getImportErrors` | `GET /importErrors` |
+| Connection | `getConnections`, `createConnection`, `updateConnection`, `deleteConnection`, `testConnection` | `GET`/`POST /connections`, `PATCH`/`DELETE /connections/{connection_id}`, `POST /connections/test` |
+| Variable | `getVariables`, `createVariable`, `updateVariable`, `deleteVariable` | `GET`/`POST /variables`, `PATCH`/`DELETE /variables/{variable_key}` |
+| Server info | `getProviders`, `getConfig`, `getPlugins`, `getHealth` | `GET /providers`, `GET /config`, `GET /plugins`, `GET /monitor/health` (v1: `/health`) |
+
+Several gaps from the previous version of this document have since been implemented: Variables CRUD, Connections CRUD and test, and Clear DAG run.
 
 ---
 
-## 🏆 Top 10 Use Cases Worth Developing
+## 2. Coverage by tag
 
-Ranked by **user value for a VSCode extension** × **implementation effort**.
+Counts come from the 3.4.0 spec. "Used" counts operations the extension calls.
 
----
+| Tag | Ops | Used | Missing operations worth adding |
+|-----|----:|-----:|---------------------------------|
+| **DAG** | 10 | 3 | `GET /dags/{id}/details`, `POST …/favorite` / `…/unfavorite`, `GET /dagTags`, `DELETE /dags/{id}` |
+| **DagRun** | 12 | 5 | `~` cross-DAG list (`GET /dags/~/dagRuns`), `POST …/dagRuns/list`, `GET …/wait` (experimental), `DELETE …/dagRuns/{id}`, `POST /dags/{id}/clearDagRuns` |
+| **Task Instance** | 26 | 2 | `POST /dags/{id}/clearTaskInstances`, `PATCH …/taskInstances/{task_id}` (+ `dry_run`), `…/tries`, `…/listMapped`, `…/dependencies`, `…/externalLogUrl/{try}`, HITL ×4 |
+| **Task** | 2 | 1 | `GET /dags/{id}/tasks/{task_id}` |
+| **XCom** | 5 | 1 | `GET …/xcomEntries/{key}` (the value itself) |
+| **Connection** | 10 | 5 | `POST`/`GET /connections/enqueue-test` (new in 3.4), bulk `PATCH /connections`, `POST /connections/defaults` |
+| **Variable** | 6 | 4 | `GET /variables/{key}`, bulk `PATCH /variables` (import/export) |
+| **Pool** | 6 | 0 | all |
+| **Backfill** | 8 | 0 | all |
+| **Asset** | 13 | 0 | list assets and events, `POST …/materialize`, queued events |
+| **Asset State Store** *(new in 3.4)* | 5 | 0 | read-only browsing |
+| **Task State Store** *(new in 3.4)* | 6 | 0 | read-only browsing for debugging |
+| **Dag Bundle** *(new in 3.4)* | 3 | 0 | `GET /dagBundles`, `…/{name}/files`: map DAGs to local repo paths |
+| **DagVersion** | 3 | 0 | versions, `…/diff` (experimental) |
+| **DAG Parsing** | 1 | 0 | `PUT /parseDagFile/{file_token}` |
+| **Import Error** | 2 | 1 | `GET /importErrors/{id}`. Results are fetched but not shown in the UI |
+| **DagWarning** | 1 | 0 | `GET /dagWarnings` |
+| **DagStats** | 1 | 0 | `GET /dagStats` |
+| **Event Log** | 2 | 0 | `GET /eventLogs` (audit trail) |
+| **Extra Links** | 1 | 0 | `GET …/links` |
+| **Job** | 1 | 0 | `GET /jobs` (scheduler and triggerer jobs) |
+| **DagSource** | 1 | 1 | ✅ |
+| **Config** | 2 | 1 | `GET /config/section/{s}/option/{o}` |
+| **Plugin** | 2 | 1 | `GET /plugins/importErrors` |
+| **Provider** | 1 | 1 | ✅ |
+| **Monitor** | 1 | 1 | ✅ |
+| **Version** | 1 | 0 | `GET /version` |
+| **Login** | 2 | 0 | n/a (browser login flow) |
+| **Total** | **134** | **27** | |
 
-### 1. 🔧 Variables CRUD (High Value, Low Effort)
-**Endpoints:** `POST /variables`, `GET /variables/{key}`, `PATCH /variables/{key}`, `DELETE /variables/{key}`
+### New in 3.4.0
 
-**Why:** Currently you only list variables (read-only). Adding create/edit/delete would let users manage Airflow variables directly from VSCode — a huge productivity win. This is one of the most common tasks developers do in the Airflow UI.
+These 24 operations are in 3.4.0 but not in the older spec copy in `docs/airflow-ret-api/`, which should be replaced:
 
-**Use Cases:**
-- Create a new variable with key/value from an input dialog
-- Edit an existing variable's value inline
-- Delete a variable with confirmation
-- Bulk import/export variables (via `PATCH /variables` bulk endpoint)
-
----
-
-### 2. 🔗 Connections CRUD (High Value, Low Effort)
-**Endpoints:** `POST /connections`, `GET /connections/{id}`, `PATCH /connections/{id}`, `DELETE /connections/{id}`, `POST /connections/test`
-
-**Why:** Same story as Variables — currently read-only. Full CRUD + the **Test Connection** endpoint is a standout feature that even the Airflow Web UI struggles with. Users could test connections without leaving VSCode.
-
-**Use Cases:**
-- Create new connections (with type-specific form fields)
-- Edit connection details
-- Delete stale connections
-- **Test a connection** inline and see pass/fail — this alone is a killer feature
-
----
-
-### 3. 🧹 Clear DAG Run / Clear Task Instances (High Value, Medium Effort)
-**Endpoints:** `POST /dags/{id}/dagRuns/{runId}/clear`, `POST /dags/{id}/clearTaskInstances`
-
-**Why:** "Clear and retry" is one of the top operations when debugging failed DAGs. Currently the extension can cancel a run (set state=failed), but cannot clear it for retry. This is a significant gap.
-
-**Use Cases:**
-- Right-click a failed DAG run → "Clear & Retry"
-- Clear specific task instances to re-run only failed tasks
-- Supports `dry_run` parameter to preview what would be cleared
-
----
-
-### 4. 🏊 Pool Management (Medium Value, Low Effort)
-**Endpoints:** `GET /pools`, `GET /pools/{name}`, `POST /pools`, `PATCH /pools/{name}`, `DELETE /pools/{name}`
-
-**Why:** Pools control task concurrency — a critical resource management feature. Currently not surfaced at all. Adding pool viewing/management would complete the "admin panel" experience.
-
-**Use Cases:**
-- View all pools with slot usage (open/queued/running/deferred)
-- Create new pools
-- Edit pool slot counts
-- Delete unused pools
+- **Asset State Store** (5) and **Task State Store** (6): key/value state attached to assets and task instances
+- **Dag Bundles** (3): `GET /dagBundles`, `GET /dagBundles/{name}`, `GET /dagBundles/{name}/files`
+- **DagRun:** bulk `PATCH /dags/{id}/dagRuns`, `POST /dags/{id}/clearDagRuns`, `POST /dags/{id}/clearPartitions`
+- **DAG:** `PATCH /dags/bulk`
+- **Task groups:** `PATCH …/taskGroupInstances/{group_id}` (+ `/dry_run`)
+- **Backfill:** `GET /backfills/{id}/dag_runs`
+- **Connection:** `POST`/`GET /connections/enqueue-test`
+- **DagVersion:** `GET /dags/{id}/dagVersions/diff` (experimental)
 
 ---
 
-### 5. 📋 Event Logs (Medium Value, Low Effort)
-**Endpoints:** `GET /eventLogs`, `GET /eventLogs/{id}`
+## 3. Top features to build next
 
-**Why:** Event logs show who did what and when — audit trail. Very useful for debugging "who paused my DAG?" or "when was this variable changed?" scenarios. Maps naturally to a log viewer panel.
+Ranked by **user value in an editor** against **implementation effort**. Each one uses only endpoints that exist in 3.4.0.
 
-**Use Cases:**
-- View recent events for a DAG (filter by `dag_id`)
-- Search events by type (trigger, pause, clear, etc.)
-- Show event details with timestamp, user, and extra metadata
+### 1. 🔄 Task-level clear and mark state (high value, medium effort)
+**Endpoints:** `POST /dags/{id}/clearTaskInstances`, `PATCH …/taskInstances/{task_id}` and `PATCH …/taskInstances/{task_id}/dry_run`, and the `/{map_index}` variants for mapped tasks.
 
----
+**Why:** Clearing a single failed task, or marking it success to unblock downstream tasks, is the most common action in the Airflow UI. The extension can only clear a whole run.
 
-### 6. ⏪ Backfill Management (Medium Value, Medium Effort)
-**Endpoints:** `POST /backfills`, `GET /backfills`, `GET /backfills/{id}`, `PUT /backfills/{id}/pause`, `PUT /backfills/{id}/unpause`, `PUT /backfills/{id}/cancel`, `POST /backfills/dry_run`
+- Right-click a task instance and choose "Clear", "Clear with downstream", "Mark success" or "Mark failed".
+- Preview the affected tasks with `dry_run` before applying.
+- Quick win: "Clear failed only" on a run, via `only_failed: true` on the existing `POST …/clear`.
 
-**Why:** Backfills are a key Airflow 2.x feature for re-processing historical data. Currently no support at all. A "Start Backfill" command with date-range picker would be very useful.
+### 2. ✋ Human-in-the-loop approvals (high value, medium effort)
+**Endpoints:** `GET …/dagRuns/{run}/hitlDetails`, `GET`/`PATCH …/taskInstances/{task_id}/{map_index}/hitlDetails`, `GET …/hitlDetails/tries/{try}`.
 
-**Use Cases:**
-- Create a backfill for a DAG with date range
-- Monitor active backfills
-- Pause/unpause/cancel a running backfill
-- Dry-run to preview affected DAG runs
+**Why:** Airflow 3.1+ HITL operators pause in the `awaiting_input` state until someone responds. Approving from VS Code or from `@airflow` chat suits an editor well, and the repo already ships an `airflow-hitl` skill.
 
----
+- Badge DAGs that have pending approvals.
+- Show the options and parameters, and submit a response.
+- Add an LM tool so the chat can list and answer pending approvals, with confirmation.
 
-### 7. 🗑️ Delete DAG (Medium Value, Low Effort)
-**Endpoint:** `DELETE /dags/{id}`
+### 3. 🩺 Import errors and DAG warnings in the Problems panel (high value, low effort)
+**Endpoints:** `GET /importErrors` (already called and paginated), `GET /dagWarnings`, `GET /dagBundles/{name}/files`.
 
-**Why:** Simple but useful — currently users must go to the Airflow UI to delete DAGs. Adding a "Delete DAG" context menu action with confirmation dialog is straightforward.
+**Why:** Broken DAG files are the first thing a DAG author needs to see. `getImportErrors()` already returns the data, but nothing displays it.
 
-**Use Cases:**
-- Right-click → "Delete DAG" with confirmation
-- Clean up deprecated/test DAGs
+- Map `filename` / `relative_fileloc` to workspace files and publish a `DiagnosticCollection`, so errors show inline in the editor.
+- Use Dag Bundles to map bundle-relative paths to the local repo.
 
----
+### 4. ♻️ Reparse a DAG file (high value, low effort)
+**Endpoint:** `PUT /parseDagFile/{file_token}`.
 
-### 8. 📊 DAG Stats Dashboard (Medium Value, Low Effort)
-**Endpoint:** `GET /dagStats`
+**Why:** After editing a DAG, users wait for the DAG processor's next pass. "Reparse now" on the tree item or the open editor closes the edit-and-test loop. Pairs well with #3.
 
-**Why:** Returns aggregated run-state counts per DAG (success/failed/running). Perfect for a quick overview dashboard or status badges in the tree view.
+### 5. 🗺️ Mapped tasks and try history (medium value, low effort)
+**Endpoints:** `GET …/taskInstances/{task_id}/listMapped`, `GET …/tries`, `GET …/tries/{n}`, and the `/{map_index}/…` variants.
 
-**Use Cases:**
-- Show success/failure badges next to each DAG in the tree
-- "DAG Stats" summary panel showing aggregate health
-- Filter/sort DAGs by failure rate
+**Why:** Mapped-task logs work since `f1fcff7`, but the DAG view still shows mapped instances as separate rows with no grouping, and only the latest try's log can be opened.
 
----
+- Group mapped instances under their task.
+- Pick any try number and open its log.
 
-### 9. ℹ️ Version Info (Low Value, Minimal Effort)
-**Endpoint:** `GET /version`
+### 6. 🌐 Cross-DAG run queries (medium value, low effort)
+**Endpoints:** `GET /dags/~/dagRuns` (the `~` wildcard means all DAGs), with `state`, `run_after_gte/lte`, `start_date_gte/lte`, `order_by`; or `POST /dags/~/dagRuns/list`.
 
-**Why:** Trivial to implement and useful for display in the status bar or server info panel. Helps users confirm which Airflow version they're connected to, which is important for API compatibility.
+**Why:** The Daily DAG Runs report currently makes one request per DAG, and the `get_failed_runs` tool checks only the first 20 DAGs. One paginated call fixes both and is far faster on large deployments.
 
----
+### 7. ⏪ Backfills (medium value, medium effort)
+**Endpoints:** `POST /backfills`, `POST /backfills/dry_run`, `GET /backfills`, `GET /backfills/{id}`, `GET /backfills/{id}/dag_runs`, `PUT …/pause`, `…/unpause`, `…/cancel`.
 
-### 10. 🔄 Task Instance Patch / Retry (High Value, Medium Effort)
-**Endpoints:** `PATCH /dags/{id}/dagRuns/{runId}/taskInstances/{taskId}`, `PATCH .../dry_run`
+**Why:** Backfills are a first-class API resource in Airflow 3 and are no longer CLI-only.
 
-**Why:** Allows changing the state of individual task instances (e.g., mark as success, clear for retry). This is a power-user feature that saves significant time during debugging.
+- "Backfill…" on a DAG: pick a date range, preview with `dry_run`, then start.
+- List active backfills and pause, resume or cancel them.
 
-**Use Cases:**
-- Mark a failed task as "success" to unblock downstream
-- Clear a single task instance for retry
-- Dry-run preview before applying changes
+### 8. 🏊 Pools and DAG stats (medium value, low effort)
+**Endpoints:** `GET`/`POST`/`PATCH`/`DELETE /pools[/{name}]`, bulk `PATCH /pools`, `GET /dagStats`.
 
----
+**Why:** Pools explain why tasks sit queued. DAG stats give run-state counts per DAG in one call, which is useful for tree badges and a health overview.
 
-## Honorable Mentions (Niche but Potentially Valuable)
+- Admin view for pools showing slot usage (open, running, queued, deferred), with editing.
+- Success and failure counts next to each DAG in the tree.
+
+### 9. 🧬 DAG versions (medium value, low effort)
+**Endpoints:** `GET /dags/{id}/dagVersions`, `GET …/dagVersions/{n}`, `GET …/dagVersions/diff` (experimental), and `GET /dagSources/{id}?version_number=`.
+
+**Why:** In Airflow 3, each run records the DAG version it ran with. Showing "this run used version N" with a diff against the current code helps answer "what changed?".
+
+### 10. 🧾 Event log (medium value, low effort)
+**Endpoints:** `GET /eventLogs` (filter by `dag_id`, `event`, `owner`, time), `GET /eventLogs/{id}`.
+
+**Why:** An audit trail answers questions such as "who paused this DAG?" or "when was this variable changed?". It fits a read-only panel in the DAG view.
+
+### Honorable mentions
 
 | Feature | Endpoint | Notes |
 |---------|----------|-------|
-| **DAG Warnings** | `GET /dagWarnings` | Show serialization/import warnings |
-| **DAG Tags** | `GET /dagTags` | Enable tag-based filtering in tree view |
-| **DAG Versions** | `GET /dags/{id}/dagVersions` | Show version history of a DAG |
-| **XCom CRUD** | POST/PATCH/DELETE xcomEntries | Currently read-only; write operations are rare in practice |
-| **Assets** | Multiple endpoints | New in Airflow 2.x, data-aware scheduling — useful as adoption grows |
-| **HITL (Human-in-the-Loop)** | Multiple endpoints | Very new feature, approve/reject tasks in DAGs |
-| **Extra Links** | `GET .../links` | Show custom operator links |
-| **Delete DAG Run** | `DELETE .../dagRuns/{id}` | Remove specific DAG runs (complementary to cancel) |
-| **Plugin Import Errors** | `GET /plugins/importErrors` | Debug plugin loading issues |
+| **Server version** | `GET /version` | Show in the server tooltip or status bar. Could also replace URL-based v1/v2 detection |
+| **XCom values** | `GET …/xcomEntries/{key}?deserialize=true` | The list endpoint returns no values, so the XCom tab can't show them today |
+| **Async connection test** | `POST`/`GET /connections/enqueue-test` | New in 3.4. Runs the test on a worker. `POST /connections/test` is disabled by default in Airflow 3 |
+| **Server-side favorites** | `POST /dags/{id}/favorite` / `unfavorite`, `is_favorite` filter | Sync favorites with the Airflow UI instead of storing them locally |
+| **DAG details** | `GET /dags/{id}/details` | Params, `doc_md`, start date and more in the DAG info view |
+| **DAG tags** | `GET /dagTags` | Offer tag choices in the tree filter |
+| **Variables import/export** | bulk `PATCH /variables` | Load or save variables as a JSON file |
+| **Assets** | `GET /assets`, `/assets/events`, `POST …/materialize` | Data-aware scheduling. Grows in value with asset adoption |
+| **Extra links** | `GET …/links` | Open operator links (e.g. the cloud console for a job) |
+| **Delete DAG / DAG run** | `DELETE /dags/{id}`, `DELETE …/dagRuns/{id}` | With a confirmation dialog |
+| **External log URL** | `GET …/externalLogUrl/{try}` | For deployments that keep logs in an external system |
+| **Wait for run** | `GET …/dagRuns/{id}/wait` (experimental) | Could replace 10-second polling after a trigger |
+| **Plugin import errors** | `GET /plugins/importErrors` | Show in the Plugins view |
 
 ---
 
-## Implementation Priority Matrix
+## 4. Priority matrix
 
 ```
-                     HIGH VALUE
-                        │
-    ┌───────────────────┼───────────────────┐
-    │  3. Clear DAG Run │ 1. Variables CRUD │
-    │ 10. Task Patch    │ 2. Connections    │
-    │                   │    CRUD + Test    │
-    │  6. Backfills     │                   │
-HIGH├───────────────────┼───────────────────┤LOW
-EFFORT                  │                   EFFORT
-    │                   │ 4. Pools          │
-    │                   │ 5. Event Logs     │
-    │                   │ 7. Delete DAG     │
-    │                   │ 8. DAG Stats      │
-    │                   │ 9. Version Info   │
-    └───────────────────┼───────────────────┘
-                        │
-                     LOW VALUE
+                        HIGH VALUE
+                            │
+     ┌──────────────────────┼──────────────────────┐
+     │ 1. Task clear/mark   │ 3. Problems panel    │
+     │ 2. HITL approvals    │ 4. Reparse DAG file  │
+     │                      │                      │
+HIGH ├──────────────────────┼──────────────────────┤ LOW
+EFFORT                      │                      EFFORT
+     │ 7. Backfills         │ 5. Mapped / tries    │
+     │                      │ 6. Cross-DAG runs    │
+     │                      │ 8. Pools, DAG stats  │
+     │                      │ 9. DAG versions      │
+     │                      │ 10. Event log        │
+     └──────────────────────┼──────────────────────┘
+                            │
+                        LOW VALUE
 ```
 
 > [!TIP]
-> **Quick wins**: Start with items 1, 2, 7, 8, 9 — they're all low effort but high impact. Variables and Connections CRUD alone would significantly differentiate the extension.
+> **Quick wins:** #3 and #4 together give DAG authors a full edit → reparse → see-errors loop inside the editor, mostly using data the extension already fetches. #6 is a small change that fixes the slowest report and an AI tool that misses failures.
 
 > [!IMPORTANT]
-> **Biggest gap**: The extension has **no write operations for Variables, Connections, or Pools**. These are the most frequent admin tasks users perform, and adding CRUD would reduce reliance on the Airflow Web UI dramatically.
+> **Biggest gap:** the extension can act on whole DAGs and runs but **not on individual tasks** (#1), and it can't respond to **human-in-the-loop** tasks (#2). These are the main reasons a user still has to open the Airflow UI.
